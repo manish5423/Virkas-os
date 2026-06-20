@@ -1,0 +1,23 @@
+# Dependency folders
+node_modules/
+jspm_packages/
+
+# Debug logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Operating System Files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Virkas OS Specific
+backends/.trash/
+*.log
+
+# Environment
+.env
+.venv
+env/
+venv/

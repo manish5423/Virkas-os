@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Virkas File Explorer</title>
+    <style>
+        :root {
+            --bg: #0f111a;
+            --sidebar: #1a1c2e;
+            --card: #242745;
+            --hover: #323663;
+            --text: #e0e0e0;
+            --accent: #6c5ce7;
+            --accent-glow: rgba(108, 92, 231, 0.3);
+            --file-blue: #00d2ff;
+            --folder-yellow: #ffcf33;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+        #sidebar {
+            width: 280px;
+            background-color: var(--sidebar);
+            border-right: 1px solid rgba(255,255,255,0.05);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            box-shadow: 10px 0 30px rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .logo {
+            font-size: 24px;
+            font-weight: 800;
+            color: #fff;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            letter-spacing: 1px;
+        }
+        .logo span { color: var(--accent); }
+
+        #main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background: radial-gradient(circle at top right, #1a1c2e, #0f111a);
+        }
+        #breadcrumb-container {
+            padding: 15px 30px;
+            background: rgba(26, 28, 46, 0.8);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .search-box {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 8px 15px;
+            color: #fff;
+            width: 300px;
+            font-size: 13px;
+            margin-right: 20px;
+        }
+        .search-box:focus {
+            outline: none;
+            border-color: var(--accent);
+            background: rgba(255,255,255,0.1);
+        }
+        #breadcrumb {
+            font-size: 13px;
+            opacity: 0.8;
+            font-family: 'Cascadia Code', monospace;
+            background: rgba(0,0,0,0.2);
+            padding: 5px 12px;
+            border-radius: 6px;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        #content-area {
+            flex: 1;
+            padding: 30px;
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 20px;
+        }
+        .item-card {
+            background: var(--card);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(255,255,255,0.03);
+            cursor: pointer;
+            position: relative;
+            overflow: hidden;
+        }
+        .item-card:hover {
+            transform: translateY(-8px);
+            background: var(--hover);
+            border-color: var(--accent);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.4), 0 0 15px var(--accent-glow);
+        }
+        .item-card.directory .icon { color: var(--folder-yellow); }
+        .item-card.file .icon { color: var(--file-blue); }
+        
+        .icon {
+            font-size: 40px;
+            margin-bottom: 15px;
+            display: block;
+        }
+        .item-name {
+            font-size: 14px;
+            font-weight: 500;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
+
+        .base-folder {
+            color: #fff;
+            margin-top: 20px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            opacity: 0.4;
+            padding-left: 10px;
+        }
+        
+        .nav-item {
+            padding: 12px 15px;
+            border-radius: 10px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            transition: 0.2s;
+            font-weight: 500;
+            color: rgba(255,255,255,0.7);
+        }
+        .nav-item:hover {
+            background: var(--hover);
+            color: #fff;
+        }
+        .nav-item.active {
+            background: var(--accent);
+            color: #fff;
+            box-shadow: 0 4px 15px var(--accent-glow);
+        }
+
+        pre {
+            background: #050505;
+            padding: 25px;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.1);
+            line-height: 1.6;
+            font-family: 'Cascadia Code', 'Fira Code', monospace;
+            font-size: 14px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+        }
+
+        .action-bar {
+            margin-bottom: 25px;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+        .btn-glass {
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+        }
+        .btn-glass:hover {
+            background: rgba(255,255,255,0.15);
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--bg); }
+        ::-webkit-scrollbar-thumb { background: var(--card); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--hover); }
+
+        .welcome-screen {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            opacity: 0.8;
+        }
+        .welcome-screen svg { width: 150px; height: 150px; margin-bottom: 20px; opacity: 0.2; }
+    </style>
+</head>
+<body>
+
+<div id="sidebar">
+    <div class="logo">VIRKAS <span>OS</span></div>
+    
+    <div class="base-folder">Storage</div>
+    <div class="nav-item active" id="nav-downloads" onclick="loadFolder(0, '')">
+        <span>📥</span> Downloads
+    </div>
+    
+    <div class="base-folder">Environment</div>
+    <div class="nav-item" onclick="loadDashboard()">
+        <span>📊</span> Dashboard
+    </div>
+    <div class="nav-item" onclick="loadSystemInfo('/cpu')">
+        <span>⚡</span> CPU Status
+    </div>
+    <div class="nav-item" onclick="loadSystemInfo('/ram')">
+        <span>🧠</span> Memory
+    </div>
+    <div class="nav-item" onclick="loadSystemInfo('/os')">
+        <span>💻</span> OS Metrics
+    </div>
+    <div class="nav-item" onclick="loadProcesses()">
+        <span>🏃</span> Processes
+    </div>
+    <div class="nav-item" onclick="loadFolder(0, '.trash')">
+        <span>🗑️</span> Recycle Bin
+    </div>
+
+    <div class="base-folder">Developer</div>
+    <div class="nav-item" onclick="openBlankEditor()">
+        <span>📝</span> Code Editor
+    </div>
+</div>
+
+<div id="main">
+    <div id="breadcrumb-container">
+        <input type="text" class="search-box" placeholder="Search in Downloads..." onkeyup="if(event.key==='Enter') searchFiles(this.value)">
+        <div id="breadcrumb">/home/downloads</div>
+        <div style="margin-left:auto; display:flex; gap:10px;">
+            <input type="file" id="file-upload" style="display:none" onchange="uploadFile()">
+            <button class="btn-glass" onclick="document.getElementById('file-upload').click()"><span>📤</span> Upload File</button>
+        </div>
+    </div>
+    
+    <div id="content-area">
+        <div class="welcome-screen">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+            <h2>Ready to Explore</h2>
+            <p>Select a metric or folder to begin your investigation.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const API_BASE = 'http://localhost:3000';
+    let currentPath = '';
+    let currentIndex = 0;
+
+    async function loadFolder(index, subPath) {
+        currentIndex = index;
+        currentPath = subPath;
+        const url = `${API_BASE}/files?index=${index}&path=${encodeURIComponent(subPath)}`;
+        
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            
+            if (res.status === 403) {
+                showError("Access Denied", data.requestedPath);
+                return;
+            }
+
+            updateUI(data);
+        } catch (err) {
+            showError("Connection Failed", err.message);
+        }
+    }
+
+    function updateUI(data) {
+        document.getElementById('breadcrumb').innerText = data.folder || 'Downloads';
+        let html = `
+            <div class="action-bar">
+                ${currentPath ? `<button class="btn-glass" onclick="goBack()"><span>⬅️</span> Back</button>` : ''}
+                <button class="btn-glass" onclick="refreshFolder()"><span>🔄</span> Sync</button>
+                <button class="btn-glass" onclick="createNewFile()"><span>📄</span> New File</button>
+            </div>
+            <div class="grid">`;
+        
+        data.items.forEach(item => {
+            const icon = item.isDirectory ? '📂' : getFileIcon(item.name);
+            const clickAction = item.isDirectory 
+                ? `loadFolder(${currentIndex}, '${(currentPath ? currentPath + '/' + item.name : item.name).replace(/\\/g, '/')}')`
+                : `loadFile('${item.fullPath.replace(/\\/g, '\\\\')}')`;
+
+            const safeFullPath = item.fullPath.replace(/\\/g, '\\\\');
+
+            html += `
+                <div class="item-card ${item.isDirectory ? 'directory' : 'file'}">
+                    <div onclick="${clickAction}">
+                        <span class="icon">${icon}</span>
+                        <span class="item-name" title="${item.name}">${item.name}</span>
+                    </div>
+                    <div style="margin-top:10px; display:flex; gap:5px; justify-content:center;">
+                        <button class="btn-glass" style="padding:4px 8px; font-size:10px;" onclick="renameItem('${safeFullPath}', '${item.name}')">📝</button>
+                        <button class="btn-glass" style="padding:4px 8px; font-size:10px; color:#ff4444;" onclick="deleteItem('${safeFullPath}')">🗑️</button>
+                    </div>
+                </div>`;
+        });
+        
+        html += '</div>';
+        document.getElementById('content-area').innerHTML = html;
+    }
+
+    function getFileIcon(name) {
+        const ext = name.split('.').pop().toLowerCase();
+        if (['pdf'].includes(ext)) return '📕';
+        if (['jpg','png','jpeg','gif'].includes(ext)) return '🖼️';
+        if (['js','py','java','html','css'].includes(ext)) return '📜';
+        if (['zip','rar','7z'].includes(ext)) return '📦';
+        if (['exe','msi'].includes(ext)) return '⚙️';
+        return '📄';
+    }
+
+    let lastFileContent = '';
+    async function loadFile(fullPath) {
+        const url = `${API_BASE}/file?path=${encodeURIComponent(fullPath)}`;
+        try {
+            const res = await fetch(url);
+            const data = await res.json();
+            lastFileContent = data.content || '';
+            
+            let displayHeader = `
+                <div class="action-bar">
+                    <button class="btn-glass" onclick="refreshFolder()"><span>⬅️</span> Back to Grid</button>
+                    ${!data.isBinary ? `<button class="btn-glass" onclick="triggerEdit('${fullPath.replace(/\\/g, '\\\\')}')"><span>📝</span> Edit File</button>` : ''}
+                    ${data.isBinary ? `<a href="${API_BASE}/view-binary?path=${encodeURIComponent(fullPath)}" target="_blank" class="btn-glass"><span>↗️</span> External View</a>` : ''}
+                </div>
+                <h3 style="margin-bottom:15px; color:#fff">${data.filename}</h3>
+            `;
+
+            let displayContent = '';
+            if (data.isBinary) {
+                const viewUrl = `${API_BASE}/view-binary?path=${encodeURIComponent(fullPath)}`;
+                displayContent = `<iframe src="${viewUrl}" style="width:100%; height:75vh; border-radius:12px; border:1px solid rgba(255,255,255,0.1); background:white;"></iframe>`;
+            } else {
+                displayContent = `<pre><code>${escapeHtml(data.content) || '// File is empty'}</code></pre>`;
+            }
+
+            document.getElementById('content-area').innerHTML = displayHeader + displayContent;
+        } catch (err) {
+            showError("Read Error", "Could not capture file content.");
+        }
+    }
+
+    function triggerEdit(path) {
+        enterEditMode(path, lastFileContent);
+    }
+
+    function enterEditMode(filePath, content) {
+        document.getElementById('content-area').innerHTML = `
+            <div class="action-bar">
+                <button class="btn-glass" onclick="refreshFolder()"><span>❌</span> Cancel</button>
+                <button class="btn-glass" style="background:var(--accent);" onclick="saveFile('${filePath.replace(/\\/g, '\\\\')}')"><span>💾</span> Save Changes</button>
+            </div>
+            <textarea id="editor" style="width:100%; height:75vh; background:#050505; color:#0f0; border:1px solid var(--accent); border-radius:12px; padding:20px; font-family:'Cascadia Code', monospace; font-size:16px; outline:none; resize:none;">${content}</textarea>
+        `;
+    }
+
+    function openBlankEditor() {
+        document.getElementById('content-area').innerHTML = `
+            <div class="action-bar">
+                <button class="btn-glass" onclick="refreshFolder()"><span>❌</span> Close</button>
+                <button class="btn-glass" style="background:var(--accent);" onclick="promptSaveNewFile()"><span>💾</span> Save New File</button>
+            </div>
+            <h2 style="margin-bottom:15px;">New Script</h2>
+            <textarea id="editor" placeholder="Type your code here..." style="width:100%; height:70vh; background:#050505; color:#0f0; border:1px solid var(--accent); border-radius:12px; padding:20px; font-family:'Cascadia Code', monospace; font-size:16px; outline:none; resize:none;"></textarea>
+        `;
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+    }
+
+    function createNewFile() {
+        const name = prompt("Enter file name (e.g. script.js):");
+        if (name) {
+            const path = document.getElementById('breadcrumb').innerText + '/' + name;
+            enterEditMode(path, "");
+        }
+    }
+
+    async function promptSaveNewFile() {
+        const name = prompt("Enter file name to save as (e.g. test.txt):");
+        if (!name) return;
+        const fullPath = document.getElementById('breadcrumb').innerText + '/' + name;
+        await saveFile(fullPath);
+    }
+
+    async function saveFile(filePath) {
+        const content = document.getElementById('editor').value;
+        try {
+            const res = await fetch(`${API_BASE}/save`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ filePath, content })
+            });
+            const data = await res.json();
+            if (data.status === 'Success') {
+                alert('File Saved Successfully! ✅');
+                // Path check for new files
+                if (filePath.includes('.trash')) loadFolder(0, '.trash');
+                else refreshFolder();
+            } else {
+                alert('Save Failed: ' + data.error);
+            }
+        } catch (err) { 
+            alert('Connection Error: Could not reach server'); 
+        }
+    }
+
+    async function searchFiles(query) {
+        if (!query) return refreshFolder();
+        document.getElementById('content-area').innerHTML = '<div class="welcome-screen"><h2>Searching...</h2></div>';
+        try {
+            const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}`);
+            const data = await res.json();
+            updateUI({ folder: `Search Results: ${query}`, items: data });
+        } catch (e) { showError("Search Failed", e.message); }
+    }
+
+    async function loadDashboard() {
+        document.getElementById('content-area').innerHTML = '<div class="welcome-screen"><h2>Loading Dashboard...</h2></div>';
+        try {
+            const [cpu, ram, os] = await Promise.all([
+                fetch(`${API_BASE}/cpu`).then(r => r.json()),
+                fetch(`${API_BASE}/ram`).then(r => r.json()),
+                fetch(`${API_BASE}/os`).then(r => r.json())
+            ]);
+
+            const memUsed = (ram.used / 1024 / 1024 / 1024).toFixed(1);
+            const memTotal = (ram.total / 1024 / 1024 / 1024).toFixed(1);
+            const memPerc = ((ram.used / ram.total) * 100).toFixed(0);
+
+            document.getElementById('content-area').innerHTML = `
+                <h2 style="margin-bottom:30px">System Health</h2>
+                <div class="grid">
+                    <div class="item-card" style="text-align:left; padding:25px;">
+                        <span style="font-size:12px; opacity:0.6; text-transform:uppercase;">Processor</span>
+                        <div style="font-size:20px; font-weight:bold; margin:10px 0; color:var(--accent);">${cpu.brand}</div>
+                        <div style="font-size:13px; opacity:0.8;">Cores: ${cpu.cores} | Speed: ${cpu.speed}GHz</div>
+                    </div>
+                    <div class="item-card" style="text-align:left; padding:25px;">
+                        <span style="font-size:12px; opacity:0.6; text-transform:uppercase;">Memory (RAM)</span>
+                        <div style="font-size:32px; font-weight:800; margin:10px 0;">${memPerc}%</div>
+                        <div style="width:100%; height:6px; background:#000; border-radius:10px; margin-bottom:10px;">
+                            <div style="width:${memPerc}%; height:100%; background:var(--accent); border-radius:10px; box-shadow:0 0 10px var(--accent);"></div>
+                        </div>
+                        <div style="font-size:13px; opacity:0.8;">Used: ${memUsed}GB / ${memTotal}GB</div>
+                    </div>
+                    <div class="item-card" style="text-align:left; padding:25px;">
+                        <span style="font-size:12px; opacity:0.6; text-transform:uppercase;">Operating System</span>
+                        <div style="font-size:20px; font-weight:bold; margin:10px 0; color:#00ffcc;">${os.distro}</div>
+                        <div style="font-size:13px; opacity:0.8;">Platform: ${os.platform} | Arch: ${os.arch}</div>
+                    </div>
+                </div>
+            `;
+        } catch (e) { showError("Dashboard Error", "Could not load system stats."); }
+    }
+
+    async function loadProcesses() {
+        document.getElementById('content-area').innerHTML = '<div class="welcome-screen"><h2>Loading Processes...</h2></div>';
+        try {
+            const res = await fetch(`${API_BASE}/processes`);
+            const data = await res.json();
+            let html = `
+                <div class="action-bar">
+                    <button class="btn-glass" onclick="loadProcesses()"><span>🔄</span> Refresh</button>
+                </div>
+                <h2 style="margin-bottom:20px">System Processes (Top 50)</h2>
+                <div style="background:var(--card); padding:20px; border-radius:15px; overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:14px;">
+                    <tr style="text-align:left; border-bottom:1px solid #333; opacity:0.6;">
+                        <th style="padding:10px">Name</th>
+                        <th>PID</th>
+                        <th>CPU %</th>
+                        <th>Mem %</th>
+                    </tr>`;
+            data.forEach(p => {
+                html += `<tr style="border-bottom:1px solid rgba(255,255,255,0.05);">
+                    <td style="padding:10px; font-weight:600; color:var(--accent)">${p.name}</td>
+                    <td>${p.pid}</td>
+                    <td>${p.cpu.toFixed(1)}%</td>
+                    <td>${p.mem.toFixed(1)}%</td>
+                </tr>`;
+            });
+            html += `</table></div>`;
+            document.getElementById('content-area').innerHTML = html;
+            
+            // Sidebar active state
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            if (window.event && window.event.currentTarget) {
+                window.event.currentTarget.classList.add('active');
+            }
+        } catch (err) { showError("Query Error", "Cannot fetch process list."); }
+    }
+
+    async function loadSystemInfo(endpoint) {
+        try {
+            console.log("Fetching System Info:", API_BASE + endpoint);
+            const res = await fetch(API_BASE + endpoint);
+            const data = await res.json();
+            document.getElementById('breadcrumb').innerText = `SYSTEM // ${endpoint.substring(1).toUpperCase()}`;
+            document.getElementById('content-area').innerHTML = `
+                <div class="action-bar">
+                    <button class="btn-glass" onclick="loadSystemInfo('${endpoint}')"><span>🔄</span> Refresh Stats</button>
+                </div>
+                <pre><code>${JSON.stringify(data, null, 2)}</code></pre>
+            `;
+            // Update active state in sidebar
+            document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+            // Find the element that was clicked and add active class
+            if (window.event && window.event.currentTarget) {
+                window.event.currentTarget.classList.add('active');
+            }
+        } catch (err) {
+            console.error("System Info Error:", err);
+            showError("Query Error", "System metrics currently unavailable. Make sure server is running.");
+        }
+    }
+
+    function showError(title, msg) {
+        document.getElementById('content-area').innerHTML = `
+            <div style="background:rgba(255,68,68,0.1); border:1px solid #ff4444; padding:30px; border-radius:15px; text-align:center;">
+                <h2 style="color:#ff4444; margin:0">${title}</h2>
+                <p style="opacity:0.8">${msg}</p>
+                <button class="btn-glass" style="margin:20px auto 0" onclick="loadFolder(0, '')">Retry Connection</button>
+            </div>`;
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    function goBack() {
+        const parts = currentPath.split('/');
+        parts.pop();
+        loadFolder(currentIndex, parts.join('/'));
+    }
+
+    function refreshFolder() {
+        loadFolder(currentIndex, currentPath);
+    }
+
+    async function uploadFile() {
+        const fileInput = document.getElementById('file-upload');
+        if (!fileInput.files.length) return;
+
+        const file = fileInput.files[0];
+        const formData = new FormData();
+        formData.append('file', file);
+
+        const targetDir = document.getElementById('breadcrumb').innerText;
+        
+        try {
+            const res = await fetch(`${API_BASE}/upload?path=${encodeURIComponent(targetDir)}`, {
+                method: 'POST',
+                body: formData
+            });
+            const data = await res.json();
+            if (data.status) {
+                alert('File uploaded to PC successfully!');
+                refreshFolder();
+            } else {
+                alert('Upload failed: ' + data.error);
+            }
+        } catch (err) {
+            alert('Error uploading file');
+        }
+        fileInput.value = ''; // Reset input
+    }
+
+    async function deleteItem(fullPath) {
+        if (!confirm('Are you sure you want to delete this? This will reflect in your actual PC!')) return;
+        
+        try {
+            console.log("Requesting delete for:", fullPath);
+            const res = await fetch(`${API_BASE}/delete?path=${encodeURIComponent(fullPath)}`, { 
+                method: 'DELETE' 
+            });
+            const data = await res.json();
+            
+            if (res.ok && data.status) {
+                alert('Deleted from PC!');
+                refreshFolder();
+            } else {
+                console.error("Delete Error Response:", data);
+                alert(`Delete failed: ${data.message || data.error || 'Unknown error'}`);
+            }
+        } catch (err) {
+            console.error("Fetch error during delete:", err);
+            alert('Delete failed: Could not connect to server at ' + API_BASE);
+        }
+    }
+
+    async function renameItem(oldPath, currentName) {
+        const newName = prompt('Enter new name:', currentName);
+        if (!newName || newName === currentName) return;
+
+        try {
+            const res = await fetch(`${API_BASE}/rename`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ oldPath, newName })
+            });
+            const data = await res.json();
+            if (data.status) {
+                alert('Renamed in PC!');
+                refreshFolder();
+            } else {
+                alert('Error: ' + data.error);
+            }
+        } catch (err) {
+            alert('Rename failed');
+        }
+    }
+</script>
+
+</body>
+</html>
